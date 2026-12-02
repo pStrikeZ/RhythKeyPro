@@ -1,5 +1,5 @@
 #include "EncoderController.h"
-#include <XInput.h>
+#include "XInput.h"
 
 EncoderController::EncoderController() :
     leftJoystickX(0), leftJoystickY(0) {
@@ -11,6 +11,7 @@ void EncoderController::begin() {
     pinMode(hardwareConfig.pins.encoder[1], INPUT); // ENC1_B
     pinMode(hardwareConfig.pins.encoder[2], INPUT); // ENC2_A
     pinMode(hardwareConfig.pins.encoder[3], INPUT); // ENC2_B
+
 
     // 初始化编码器状态
     encoder1.pinA_prev = digitalRead(hardwareConfig.pins.encoder[0]);

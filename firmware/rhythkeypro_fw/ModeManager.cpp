@@ -10,11 +10,11 @@ ModeManager::ModeManager() : currentMode(MODE_ONGEKI), modeChanged(false), brigh
     }
 }
 
-void ModeManager::processButtons(const bool currentState[3][6], const bool prevState[3][6]) {
-    for (uint8_t row = 0; row < 3; row++) {
-        for (uint8_t col = 0; col < 6; col++) {
+void ModeManager::processButtons(const bool currentState[MATRIX_ROWS][MATRIX_COLS], const bool prevState[MATRIX_ROWS][MATRIX_COLS]) {
+    for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
+        for (uint8_t col = 0; col < MATRIX_COLS; col++) {
             // 切换键：检测模式切换
-            if (row == TOGGLE_ROW && col == TOGGLE_COL) {
+            if (row == gameConfig.toggleKey.row && col == gameConfig.toggleKey.col) {
                 handleToggle(currentState[row][col], prevState[row][col]);
                 continue;
             }
@@ -40,8 +40,9 @@ void ModeManager::processButtons(const bool currentState[3][6], const bool prevS
 }
 
 void ModeManager::handleToggle(bool currentState, bool previousState) {
-    // 下降沿触发（低电平有效，HIGH -> LOW = 按下）
-    if (currentState == LOW && previousState == HIGH) {
+    // 松手时触发（低电平有效，LOW -> HIGH = 松开）：按下期间不切换，
+    // 这样长按 SW6 进 BOOTSEL 时模式和灯效都不会变
+    if (currentState == HIGH && previousState == LOW) {
         // 切换前如果当前模式有屏蔽按键，先释放
         if (currentMode == MODE_VARIOUS) {
             releaseMaskedKeys();
@@ -74,15 +75,17 @@ void ModeManager::handleToggle(bool currentState, bool previousState) {
 
 void ModeManager::sendButtonEvent(bool currentState, bool previousState, uint8_t row, uint8_t col) {
     uint16_t buttonCode = gameConfig.buttonMap[row][col];
+    uint8_t keyCode = gameConfig.keyboardMap[row][col];
 
-    // 按钮代码为 0 表示未映射，跳过
-    if (buttonCode == 0) return;
+    // XInput 和键盘都未映射，跳过
+    if (buttonCode == 0 && keyCode == 0) return;
 
     // various 模式下，被屏蔽的按键不发送事件
     if (currentMode == MODE_VARIOUS && isButtonMasked(row, col)) {
         // 如果屏蔽期间按键被按下，强制释放
         if (currentState == LOW) {
-            XInput.release(buttonCode);
+            if (buttonCode != 0) XInput.release(buttonCode);
+            if (keyCode != 0) usbKeyboard.release(keyCode);
         }
         return;
     }
@@ -90,10 +93,12 @@ void ModeManager::sendButtonEvent(bool currentState, bool previousState, uint8_t
     // 正常状态变化检测（低电平有效）
     if (currentState == LOW && previousState == HIGH) {
         // 按键按下
-        XInput.press(buttonCode);
+        if (buttonCode != 0) XInput.press(buttonCode);
+        if (keyCode != 0) usbKeyboard.press(keyCode);
     } else if (currentState == HIGH && previousState == LOW) {
         // 按键松开
-        XInput.release(buttonCode);
+        if (buttonCode != 0) XInput.release(buttonCode);
+        if (keyCode != 0) usbKeyboard.release(keyCode);
     }
 }
 

@@ -5,7 +5,7 @@ RumbleLEDReceiver rumbleLEDReceiver;
 
 RumbleLEDReceiver::RumbleLEDReceiver() : dataValid(false), lastReceiveTime(0) {
     for (uint8_t i = 0; i < DYNAMIC_LED_COUNT; i++) {
-        colors[i] = CRGB::Black;
+        rgb[i][0] = rgb[i][1] = rgb[i][2] = 0;
     }
 }
 
@@ -24,10 +24,14 @@ void RumbleLEDReceiver::checkTimeout() {
     }
 }
 
-void RumbleLEDReceiver::decodeBase5(uint8_t value, volatile CRGB* out) {
-    out[2] = RUMBLE_COLOR_TABLE[value % 5]; value /= 5;
-    out[1] = RUMBLE_COLOR_TABLE[value % 5]; value /= 5;
-    out[0] = RUMBLE_COLOR_TABLE[value];
+static inline void storeColor(volatile uint8_t* dst, const CRGB& c) {
+    dst[0] = c.r; dst[1] = c.g; dst[2] = c.b;
+}
+
+void RumbleLEDReceiver::decodeBase5(uint8_t value, volatile uint8_t (*out)[3]) {
+    storeColor(out[2], RUMBLE_COLOR_TABLE[value % 5]); value /= 5;
+    storeColor(out[1], RUMBLE_COLOR_TABLE[value % 5]); value /= 5;
+    storeColor(out[0], RUMBLE_COLOR_TABLE[value]);
 }
 
 void RumbleLEDReceiver::onReceive(uint8_t packetType) {
@@ -50,10 +54,10 @@ void RumbleLEDReceiver::onReceive(uint8_t packetType) {
 
     // 分别处理左右（值 0 = 不更新该侧，1–125 = 有效数据）
     if (left >= 1 && left <= 125) {
-        decodeBase5(left - 1, rumbleLEDReceiver.colors);
+        decodeBase5(left - 1, rumbleLEDReceiver.rgb);
     }
     if (right >= 1 && right <= 125) {
-        decodeBase5(right - 1, rumbleLEDReceiver.colors + 3);
+        decodeBase5(right - 1, rumbleLEDReceiver.rgb + 3);
     }
 
     rumbleLEDReceiver.dataValid = true;

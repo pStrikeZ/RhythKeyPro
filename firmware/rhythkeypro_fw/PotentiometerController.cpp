@@ -1,5 +1,5 @@
 #include "PotentiometerController.h"
-#include <XInput.h>
+#include "XInput.h"
 
 PotentiometerController::PotentiometerController() :
     potValue(0), prevPotValue(hardwareConfig.pot.centerValue) {
@@ -7,6 +7,7 @@ PotentiometerController::PotentiometerController() :
 
 void PotentiometerController::begin() {
     // 电位器引脚设为输入
+    analogReadResolution(10); // RP2040 ADC 默认 12 位，保持与原 10 位常量一致
     pinMode(hardwareConfig.pins.potentiometer, INPUT);
 
     // 初始校准

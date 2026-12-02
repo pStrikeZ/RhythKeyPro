@@ -2,18 +2,38 @@
 #define CONFIG_H
 
 #include <Arduino.h>
-#include <XInput.h>
+#include "XInput.h"
 #include <FastLED.h>
+#include "UsbKeyboard.h"
+
+// USB 身份。设备是复合设备（XInput + HID 键盘）
+#define RK_USB_VID 0xCAFE
+#define RK_USB_PID 0xA115
+#define RK_USB_MANUFACTURER "pStrikeZ"
+#define RK_USB_PRODUCT "RhythKey Pro"   // 最多 32 个字符
+
+// WS2812 数据引脚（FastLED 需要编译期常量）
+#define LED_DATA_PIN 1
+
+// RP2040-Zero 板载 WS2812（GP16），常亮的状态灯，颜色 #00FFFF
+#define STATUS_LED_PIN 16
+#define STATUS_LED_COLOR 0x00FFFF
+#define STATUS_LED_BRIGHTNESS 10   // 固定亮度（10/255），不随亮度键变化
+
+// 按键矩阵尺寸：4 行 × 5 列，共 20 个输入（12 个键 + SW1~SW6 + 2 个编码器按下）
+#define MATRIX_ROWS 4
+#define MATRIX_COLS 5
 
 // 硬件配置结构体
 struct HardwareConfig {
     // 引脚定义
     struct Pins {
-        uint8_t row[3] = {4, 5, 6};
-        uint8_t col[6] = {10, 14, 15, 16, A2, A3};
-        uint8_t encoder[4] = {2, 3, 8, 9}; // ENC1_A, ENC1_B, ENC2_A, ENC2_B
-        uint8_t led = 7;
-        uint8_t potentiometer = A0;
+        // RP2040-Zero：数字为 GPIO 编号（对应 PCB 网络 ROW0~3 / KI1~5 / ECR* / LEDDATA00 / POT1）
+        uint8_t row[MATRIX_ROWS] = {9, 10, 11, 3}; // ROW0, ROW1, ROW2, ROW3
+        uint8_t col[MATRIX_COLS] = {8, 6, 5, 7, 4};// KI1 ~ KI5
+        uint8_t encoder[4] = {12, 13, 14, 15};     // ENC1_A, ENC1_B, ENC2_A, ENC2_B
+        uint8_t led = LED_DATA_PIN;                // LEDDATA00
+        uint8_t potentiometer = 26;                // POT1（GP26 / ADC0）
     } pins;
 
     // LED配置
@@ -42,14 +62,26 @@ struct HardwareConfig {
 
 // 游戏配置结构体
 struct GameConfig {
+    // 矩阵位置 (行, 列) 与实物的对应（行 = ROW0~3，列 = KI1~5）：
+    //        列0(KI1)  列1(KI2)  列2(KI3)  列3(KI4)  列4(KI5)
+    // 行0    右菜单    SW6模式   SW4       SW5       右绿
+    // 行1    编码器2键 右侧键    右下      右蓝      右红
+    // 行2    左侧键    左绿      左下      左蓝      左红
+    // 行3    左菜单    SW2亮度+  SW3       编码器1键 SW1亮度-
     // 按钮映射 (行, 列) -> XInput按钮
-    uint16_t buttonMap[3][6] = {
-        // 第一行：未使用的按键, 未使用的按键, 左摇杆按下, 右摇杆按下, 未使用的按键, 模式切换
-        {0, 0, BUTTON_L3, BUTTON_R3, 0, 0},
-        // 第二行：右下, 右红, 右绿, 右蓝, 右菜单键, 右侧键
-        {BUTTON_A, BUTTON_X, BUTTON_Y, BUTTON_B, BUTTON_START, BUTTON_RB},
-        // 第三行：左侧键, 左菜单键, 左红, 左绿, 左蓝, 左下
-        {BUTTON_LB, BUTTON_BACK, DPAD_LEFT, DPAD_UP, DPAD_RIGHT, DPAD_DOWN}
+    uint16_t buttonMap[MATRIX_ROWS][MATRIX_COLS] = {
+        {BUTTON_START, 0,          0, 0, BUTTON_Y},
+        {BUTTON_R3,    BUTTON_RB,  BUTTON_A, BUTTON_B, BUTTON_X},
+        {BUTTON_LB,    DPAD_UP,    DPAD_DOWN, DPAD_RIGHT, DPAD_LEFT},
+        {BUTTON_BACK,  0,          0, BUTTON_L3, 0}
+    };
+
+    // 键盘映射 (行, 列) -> HID 键盘用法码，0 = 不映射。该位置只发键盘，不发 XInput（XInput 映射见上面 buttonMap）。
+    uint8_t keyboardMap[MATRIX_ROWS][MATRIX_COLS] = {
+        {0, 0, HIDKEY_F2, HIDKEY_F3, 0},   // SW4 -> F2, SW5 -> F3
+        {0, 0, 0, 0, 0},
+        {0, 0, 0, 0, 0},
+        {0, 0, HIDKEY_F1, 0, 0}            // SW3 -> F1
     };
 
     // LED主题色彩
@@ -94,9 +126,9 @@ struct GameConfig {
 
         MaskButton buttons[4] = {
             {2, 0}, // 左侧键
-            {2, 1}, // 左菜单键
-            {1, 4}, // 右菜单键
-            {1, 5}  // 右侧键
+            {3, 0}, // 左菜单键
+            {0, 0}, // 右菜单键
+            {1, 1}  // 右侧键
         };
 
         uint8_t count = 4;
@@ -110,18 +142,32 @@ struct GameConfig {
         };
 
         LongPressButton buttons[2] = {
-            {2, 1}, // 左菜单键
-            {1, 4}  // 右菜单键
+            {3, 0}, // 左菜单键
+            {0, 0}  // 右菜单键
         };
 
         uint8_t count = 2;
         unsigned long holdDuration = 3000; // 毫秒
     } longPress;
 
+    // 模式切换键（SW6），松手时触发
+    struct ToggleKey {
+        uint8_t row = 0;
+        uint8_t col = 1;
+    } toggleKey;
+
+    // 长按进入 BOOTSEL（刷固件模式）的按键：SW6（同时也是模式切换键），按住 3 秒
+    // （模式切换在松手时才触发，所以按住 3 秒进入 BOOTSEL 时不会切换模式）
+    struct BootselKey {
+        uint8_t row = 0;
+        uint8_t col = 1;
+        unsigned long holdDuration = 3000; // 毫秒
+    } bootselKey;
+
     // 亮度调节键配置（矩阵坐标）
     struct BrightnessKeys {
-        uint8_t decreaseRow = 0;  uint8_t decreaseCol = 0;  // (0,0) → 亮度降低
-        uint8_t increaseRow = 0;  uint8_t increaseCol = 1;  // (0,1) → 亮度增加
+        uint8_t decreaseRow = 3;  uint8_t decreaseCol = 4;  // (3,4) = SW1 → 亮度降低
+        uint8_t increaseRow = 3;  uint8_t increaseCol = 1;  // (3,1) = SW2 → 亮度增加
     } brightnessKeys;
 };
 

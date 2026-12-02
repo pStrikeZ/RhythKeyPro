@@ -17,12 +17,12 @@ public:
     void scan();
 
     // 获取当前 / 上一帧的按键状态（供 ModeManager 消费）
-    const bool (*getState() const)[6] { return buttonState; }
-    const bool (*getPrevState() const)[6] { return prevButtonState; }
+    const bool (*getState() const)[MATRIX_COLS] { return buttonState; }
+    const bool (*getPrevState() const)[MATRIX_COLS] { return prevButtonState; }
 
 private:
-    bool buttonState[3][6];
-    bool prevButtonState[3][6];
+    bool buttonState[MATRIX_ROWS][MATRIX_COLS];
+    bool prevButtonState[MATRIX_ROWS][MATRIX_COLS];
 
     // 扫描单行引脚
     void scanRow(uint8_t rowIndex);

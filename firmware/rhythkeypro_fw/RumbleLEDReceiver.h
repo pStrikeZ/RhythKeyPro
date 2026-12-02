@@ -2,7 +2,7 @@
 #define RUMBLE_LED_RECEIVER_H
 
 #include <Arduino.h>
-#include <XInput.h>
+#include "XInput.h"
 #include <FastLED.h>
 #include "Config.h"
 
@@ -24,7 +24,8 @@ public:
     bool hasData() const { return dataValid; }
 
     // 获取解码后的 6 色数组（左红/左绿/左蓝/右红/右绿/右蓝）
-    const CRGB* getColors() const { return colors; }
+    // （新版 FastLED 不允许对 volatile CRGB 赋值，所以内部用 volatile 字节数组存 RGB）
+    const volatile uint8_t (*getColors() const)[3] { return rgb; }
 
     // 清除数据（模式切换时调用）
     void clearData();
@@ -33,7 +34,7 @@ public:
     void checkTimeout();
 
 private:
-    volatile CRGB colors[DYNAMIC_LED_COUNT];
+    volatile uint8_t rgb[DYNAMIC_LED_COUNT][3];
     volatile bool dataValid;
     volatile unsigned long lastReceiveTime;  // 上次收到有效数据的时间戳
 
@@ -41,7 +42,7 @@ private:
     static void onReceive(uint8_t packetType);
 
     // 解码单侧 3 灯的 base-5 值
-    static void decodeBase5(uint8_t value, volatile CRGB* out);
+    static void decodeBase5(uint8_t value, volatile uint8_t (*out)[3]);
 };
 
 // 全局实例（回调需要访问）

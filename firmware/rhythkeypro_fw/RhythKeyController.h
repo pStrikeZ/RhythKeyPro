@@ -27,6 +27,9 @@ public:
     bool isOngekiMode() const { return modeManager.isOngekiMode(); }
 
 private:
+    void checkBootselHold();
+    unsigned long bootselHoldStart = 0;
+
     LEDController ledController;
     EncoderController encoderController;
     PotentiometerController potController;

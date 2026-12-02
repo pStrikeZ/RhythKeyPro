@@ -2,7 +2,7 @@
 // 支持游戏列表：
 // 音击/SOUND VOLTEX/DJMAX RESPECT V/osu! mania
 
-#include <XInput.h>
+#include "XInput.h"
 #include <FastLED.h>
 
 // 包含自定义头文件

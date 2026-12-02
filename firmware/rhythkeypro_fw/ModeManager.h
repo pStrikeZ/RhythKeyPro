@@ -2,7 +2,7 @@
 #define MODE_MANAGER_H
 
 #include <Arduino.h>
-#include <XInput.h>
+#include "XInput.h"
 #include <FastLED.h>
 #include "Config.h"
 
@@ -17,7 +17,7 @@ public:
     void setBrightnessManager(BrightnessManager* mgr) { brightnessManager = mgr; }
 
     // 处理按钮矩阵的所有事件（含切换键检测 + 亮度调节 + 过滤 + XInput 发送）
-    void processButtons(const bool currentState[3][6], const bool prevState[3][6]);
+    void processButtons(const bool currentState[MATRIX_ROWS][MATRIX_COLS], const bool prevState[MATRIX_ROWS][MATRIX_COLS]);
 
     // 获取当前模式对应的 LED 主题色数组
     const CRGB* getLEDTheme() const;
@@ -34,9 +34,6 @@ private:
     bool modeChanged;
     BrightnessManager* brightnessManager;  // 由 RhythKeyController 注入
 
-    // 切换键在矩阵中的坐标
-    static const uint8_t TOGGLE_ROW = 0;
-    static const uint8_t TOGGLE_COL = 5;
 
     // 长按状态追踪
     struct LongPressState {

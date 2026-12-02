@@ -1,4 +1,5 @@
 #include "BrightnessManager.h"
+#include "LEDController.h"
 
 BrightnessManager::BrightnessManager()
     : currentBrightness(DEFAULT_BRIGHTNESS),
@@ -8,6 +9,7 @@ BrightnessManager::BrightnessManager()
 }
 
 void BrightnessManager::begin() {
+    EEPROM.begin(16); // RP2040 的 EEPROM 是 flash 模拟，需要先 begin、写后 commit
     uint8_t magic = EEPROM.read(EEPROM_MAGIC_ADDR);
 
     if (magic == EEPROM_MAGIC_VALUE) {
@@ -16,8 +18,9 @@ void BrightnessManager::begin() {
     } else {
         // 魔数不匹配（新芯片或首次使用）：写入默认值
         currentBrightness = DEFAULT_BRIGHTNESS;
-        EEPROM.update(EEPROM_MAGIC_ADDR, EEPROM_MAGIC_VALUE);
-        EEPROM.update(EEPROM_BRIGHTNESS_ADDR, currentBrightness);
+        EEPROM.write(EEPROM_MAGIC_ADDR, EEPROM_MAGIC_VALUE);
+        EEPROM.write(EEPROM_BRIGHTNESS_ADDR, currentBrightness);
+        EEPROM.commit();
     }
 
     savedBrightness = currentBrightness;
@@ -35,7 +38,7 @@ void BrightnessManager::increase() {
     }
 
     FastLED.setBrightness(currentBrightness);
-    FastLED.show();
+    LEDController::showAll();
 
     lastChangeTime = millis();
     dirty = true;
@@ -50,7 +53,7 @@ void BrightnessManager::decrease() {
     }
 
     FastLED.setBrightness(currentBrightness);
-    FastLED.show();
+    LEDController::showAll();
 
     lastChangeTime = millis();
     dirty = true;
@@ -59,7 +62,11 @@ void BrightnessManager::decrease() {
 void BrightnessManager::tick() {
     // 非阻塞检查：有脏数据且距上次调节已超过延迟时间
     if (dirty && (millis() - lastChangeTime >= SAVE_DELAY_MS)) {
-        EEPROM.update(EEPROM_BRIGHTNESS_ADDR, currentBrightness);
+        // 只有值真的变了才擦写 flash，减少磨损
+        if (EEPROM.read(EEPROM_BRIGHTNESS_ADDR) != currentBrightness) {
+            EEPROM.write(EEPROM_BRIGHTNESS_ADDR, currentBrightness);
+            EEPROM.commit();
+        }
         savedBrightness = currentBrightness;
         dirty = false;
     }

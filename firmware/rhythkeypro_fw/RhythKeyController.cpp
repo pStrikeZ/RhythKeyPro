@@ -1,5 +1,6 @@
 #include "RhythKeyController.h"
-#include <XInput.h>
+#include "XInput.h"
+#include <pico/bootrom.h>
 
 void RhythKeyController::begin() {
     // 初始化各模块
@@ -27,6 +28,12 @@ void RhythKeyController::begin() {
 void RhythKeyController::update() {
     // 1. 扫描按钮矩阵（纯硬件读取）
     buttonMatrix.scan();
+
+    // 键盘报告重发：上一包还没发完时 dirty 会保留，这里每圈补发
+    usbKeyboard.update();
+
+    // 1.5 长按指定按键进入 BOOTSEL（无串口，无法自动复位，靠这个免按 BOOT 键刷固件）
+    checkBootselHold();
 
     // 2. 模式管理器处理按键事件（切换检测 + 过滤 + XInput 发送）
     modeManager.processButtons(buttonMatrix.getState(), buttonMatrix.getPrevState());
@@ -62,5 +69,17 @@ void RhythKeyController::update() {
     } else {
         // VARIOUS 模式或无 rumble 数据：使用静态主题色
         ledController.update(modeManager.getLEDTheme());
+    }
+}
+
+void RhythKeyController::checkBootselHold() {
+    const auto& k = gameConfig.bootselKey;
+    if (buttonMatrix.getState()[k.row][k.col] == LOW) {
+        if (bootselHoldStart == 0) bootselHoldStart = millis();
+        else if (millis() - bootselHoldStart >= k.holdDuration) {
+            reset_usb_boot(0, 0);
+        }
+    } else {
+        bootselHoldStart = 0;
     }
 }
